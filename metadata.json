@@ -1,0 +1,6 @@
+{
+  "name": "Nexus Trade OS",
+  "description": "Code-Fix-Preview repository migration. A full-stack trading application running without Replit dependencies.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

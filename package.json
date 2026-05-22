@@ -1,0 +1,19 @@
+{
+  "name": "workspace",
+  "version": "0.0.0",
+  "license": "MIT",
+  "scripts": {
+    "dev": "concurrently \"PORT=8081 npm run dev -w @workspace/api-server\" \"npm run dev -w @workspace/nexus-trade-os\"",
+    "build": "npm run build -w @workspace/api-server && npm run build -w @workspace/nexus-trade-os"
+  },
+  "private": true,
+  "workspaces": [
+    "artifacts/*",
+    "lib/*",
+    "scripts"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "typescript": "~5.8.2"
+  }
+}

@@ -30,12 +30,17 @@ export default function PnL() {
 
   const loadAll = async () => {
     if (!token) return;
-    const [snaps, balances] = await Promise.all([
-      api.getPnLSnapshots(),
-      api.getExchangeBalances(),
-    ]);
-    setRows(snaps);
-    setExchangeBalances(balances as ExchangeBalance[]);
+    try {
+      const [snaps, balances] = await Promise.all([
+        api.getPnLSnapshots(),
+        api.getExchangeBalances(),
+      ]);
+      setRows(snaps || []);
+      setExchangeBalances(Array.isArray(balances) ? balances : []);
+    } catch {
+      setRows([]);
+      setExchangeBalances([]);
+    }
   };
 
   useEffect(() => { loadAll(); }, [token]);
@@ -126,10 +131,10 @@ export default function PnL() {
       <div className="bg-bg-elev border border-line rounded-2xl shadow-card overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex items-center justify-between">
           <span className="text-sm font-bold text-text">Borsa Bakiyeleri</span>
-          <span className="text-xs text-text-dim">{exchangeBalances.length} hesap</span>
+          <span className="text-xs text-text-dim">{exchangeBalances?.length || 0} hesap</span>
         </div>
 
-        {exchangeBalances.length === 0 && (
+        {(!exchangeBalances || exchangeBalances.length === 0) && (
           <div className="px-4 py-8 text-center text-text-dim text-sm">Bakiye yükleniyor...</div>
         )}
 
@@ -147,8 +152,13 @@ export default function PnL() {
                     <span className="text-sm font-semibold text-text capitalize">{bal.exchange} / {bal.label}</span>
                     <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${MODE_COLORS[bal.mode] ?? "bg-bg-soft text-text-dim"}`}>{bal.mode}</span>
                   </div>
-                  <div className="text-xs text-text-dim mt-0.5">
-                    {new Date(bal.fetchedAt).toLocaleTimeString("tr-TR")} · {bal.assets.length} varlık
+                  <div className="text-xs text-text-dim mt-0.5 flex items-center gap-1.5">
+                    <span>{new Date(bal.fetchedAt).toLocaleTimeString("tr-TR")} · {bal.assets?.length || 0} varlık</span>
+                    {bal.error && (
+                      <span className="text-[10px] text-red-500 bg-red-500/10 px-1 rounded-sm border border-red-500/20 truncate max-w-[150px]" title={bal.error}>
+                        Hata: {bal.error}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -285,7 +295,7 @@ export default function PnL() {
                   </tr>
                 );
               })}
-              {rows.length === 0 && (
+              {(!rows || rows.length === 0) && (
                 <tr><td colSpan={5} className="text-center py-8 text-text-dim">Kayıt yok</td></tr>
               )}
             </tbody>

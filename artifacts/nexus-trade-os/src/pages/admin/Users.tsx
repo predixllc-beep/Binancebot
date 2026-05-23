@@ -8,7 +8,7 @@ export default function Users() {
   const [list, setList] = useState<User[]>([]);
   useEffect(() => {
     if (!token) return;
-    api.getUsers().then(setList).catch(() => {});
+    api.getUsers().then(u => setList(u || [])).catch(() => setList([]));
   }, [token]);
 
   return (

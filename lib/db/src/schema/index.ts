@@ -4,3 +4,4 @@ export * from "./orders";
 export * from "./positions";
 export * from "./pnl";
 export * from "./plugins";
+export * from "./agents";

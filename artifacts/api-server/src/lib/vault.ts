@@ -4,6 +4,9 @@
  * Production: replace Map with encrypted DB column (pgcrypto / AES-256).
  */
 
+import { db, exchangesTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+
 export interface ExchangeRecord {
   id: string;
   exchange: string; // ccxt exchange id  (binance | bybit | okx | ...)
@@ -43,6 +46,32 @@ export const vault = {
 
   get: (id: string) => store.get(id),
 
+  async syncFromDb() {
+    try {
+      const rows = await db.select().from(exchangesTable);
+      if (rows && rows.length > 0) {
+        for (const row of rows) {
+          store.set(row.id, {
+            id:          row.id,
+            exchange:    row.exchange,
+            label:       row.label,
+            mode:        row.mode as any,
+            is_active:   row.isActive,
+            hasApiKey:   row.hasApiKey,
+            createdAt:   row.createdAt.getTime(),
+            _apiKey:     row.apiKeyEnc ?? undefined,
+            _apiSecret:  row.apiSecretEnc ?? undefined,
+            _passphrase: row.passphraseEnc ?? undefined,
+            latencyMs:   row.latencyMs ?? undefined,
+            wsConnected: row.wsConnected,
+          });
+        }
+      }
+    } catch (err) {
+      // DB connection failed or dummy DB setup, ignore and fallback to static setup
+    }
+  },
+
   create(data: {
     exchange: string; label: string; mode: ExchangeRecord["mode"];
     api_key?: string; api_secret?: string; passphrase?: string; is_active?: boolean;
@@ -58,6 +87,22 @@ export const vault = {
       _passphrase: data.passphrase,
     };
     store.set(id, rec);
+
+    // Save synchronously to map cache, trigger asynchronous DB save
+    db.insert(exchangesTable).values({
+      id,
+      exchange: rec.exchange,
+      label: rec.label,
+      mode: rec.mode,
+      isActive: rec.is_active,
+      apiKeyEnc: rec._apiKey ?? null,
+      apiSecretEnc: rec._apiSecret ?? null,
+      passphraseEnc: rec._passphrase ?? null,
+      hasApiKey: rec.hasApiKey,
+      wsConnected: rec.wsConnected ?? false,
+      latencyMs: rec.latencyMs ?? null,
+    }).catch(() => { /* skip failed write on dummy DB */ });
+
     return safeRecord(rec);
   },
 
@@ -83,10 +128,30 @@ export const vault = {
     if (data.latencyMs   !== undefined) rec.latencyMs   = data.latencyMs;
     if (data.wsConnected !== undefined) rec.wsConnected = data.wsConnected;
     if (data.rateLimitUsage !== undefined) rec.rateLimitUsage = data.rateLimitUsage;
+    
+    store.set(id, rec);
+
+    // Trigger asynchronous DB update
+    db.update(exchangesTable).set({
+      label: rec.label,
+      mode: rec.mode,
+      isActive: rec.is_active,
+      apiKeyEnc: rec._apiKey ?? null,
+      apiSecretEnc: rec._apiSecret ?? null,
+      passphraseEnc: rec._passphrase ?? null,
+      hasApiKey: rec.hasApiKey,
+      wsConnected: rec.wsConnected ?? false,
+      latencyMs: rec.latencyMs ?? null,
+    }).where(eq(exchangesTable.id, id)).catch(() => { /* skip failed write on dummy DB */ });
+
     return safeRecord(rec);
   },
 
-  delete: (id: string) => store.delete(id),
+  delete(id: string) {
+    const ok = store.delete(id);
+    db.delete(exchangesTable).where(eq(exchangesTable.id, id)).catch(() => { /* skip */ });
+    return ok;
+  },
 
   // Returns raw record with keys — server-use ONLY
   rawGet: (id: string) => store.get(id),

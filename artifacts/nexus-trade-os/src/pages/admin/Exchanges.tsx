@@ -6,7 +6,7 @@ import {
   Wifi, WifiOff, Loader2, FlaskConical, Pencil,
 } from "lucide-react";
 
-const EXCHANGES = ["binance","bybit","okx","coinbase","kraken","bitmex","dydx","hyperliquid","kucoin","gate"];
+const EXCHANGES = ["binance_futures", "binance"];
 const MODES     = ["paper", "testnet", "live"];
 const MODE_COLORS: Record<string, string> = {
   paper:   "bg-blue-100 text-blue-700",
@@ -14,11 +14,8 @@ const MODE_COLORS: Record<string, string> = {
   live:    "bg-green-100 text-green-700",
 };
 const EX_COLORS: Record<string, string> = {
-  okx:     "bg-blue-600",
   binance: "bg-amber-500",
-  bybit:   "bg-purple-600",
-  coinbase:"bg-sky-500",
-  kraken:  "bg-indigo-600",
+  binance_futures: "bg-orange-600",
 };
 
 type FormData = {
@@ -26,7 +23,7 @@ type FormData = {
   api_key: string; api_secret: string; passphrase: string; is_active: boolean;
 };
 const EMPTY_FORM: FormData = {
-  exchange: "okx", label: "", mode: "paper",
+  exchange: "binance_futures", label: "", mode: "paper",
   api_key: "", api_secret: "", passphrase: "", is_active: true,
 };
 

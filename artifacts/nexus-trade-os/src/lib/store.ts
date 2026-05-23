@@ -9,6 +9,8 @@ export type Signal = {
   side: "buy" | "sell"; strength: number; ts: number;
   reason?: string;
 };
+export type OrderBookLevel = { price: number; size: number };
+export type OrderBook = { bids: OrderBookLevel[], asks: OrderBookLevel[], ts: number };
 export type Position = {
   ex: string; sym: string; side: string; qty: number;
   entry: number; mark: number; pnl: number;
@@ -110,6 +112,7 @@ type Store = {
   logout: () => void;
 
   ticks: Record<string, Tick>;
+  orderbooks: Record<string, OrderBook>;
   positions: Record<string, Position>;
   pnl: PnL | null;
   signals: Signal[];
@@ -146,6 +149,12 @@ type Store = {
   okxConnected: boolean;
   setOkxConnected: (v: boolean) => void;
 
+  clientWsConnected: boolean;
+  clientWsErrors: Array<{ id: string; ts: number; type: "error" | "close" | "connect"; message: string }>;
+  setClientWsConnected: (v: boolean) => void;
+  addClientWsError: (type: "error" | "close" | "connect", message: string) => void;
+  clearClientWsErrors: () => void;
+
   exchangeBalances: ExchangeBalance[];
   setExchangeBalances: (b: ExchangeBalance[]) => void;
   updateExchangeBalance: (b: ExchangeBalance) => void;
@@ -166,10 +175,23 @@ export const useStore = create<Store>((set, get) => ({
     set({ token: null, role: null });
   },
 
-  ticks: {}, positions: {}, pnl: null, signals: [], orders: [],
+  ticks: {}, orderbooks: {}, positions: {}, pnl: null, signals: [], orders: [],
 
   applyEvent: (ev) =>
     set((s) => {
+      if (ev.t === "depth") {
+        const key = `${ev.ex}:${ev.sym}`;
+        return {
+          orderbooks: {
+            ...s.orderbooks,
+            [key]: {
+              bids: ev.bids as OrderBookLevel[],
+              asks: ev.asks as OrderBookLevel[],
+              ts: ev.ts as number
+            }
+          }
+        };
+      }
       if (ev.t === "tick") {
         const key = `${ev.ex}:${ev.sym}`;
         const prev = s.ticks[key];
@@ -200,6 +222,9 @@ export const useStore = create<Store>((set, get) => ({
       }
       if (ev.t === "signal") {
         const sig = ev as unknown as Signal;
+        if (sig.strength < 0.69) {
+          return s; // Ignore signals below the 69% trust/strength threshold
+        }
         const threshold = s.systemConfig.signalStrengthThreshold;
         const newSignals = [sig, ...s.signals].slice(0, 200);
         const isStrong = sig.strength >= threshold;
@@ -273,6 +298,17 @@ export const useStore = create<Store>((set, get) => ({
 
   okxConnected: false,
   setOkxConnected: (v) => set({ okxConnected: v }),
+
+  clientWsConnected: false,
+  clientWsErrors: [],
+  setClientWsConnected: (v) => set({ clientWsConnected: v }),
+  addClientWsError: (type, message) => set((s) => {
+    const err = { id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, ts: Date.now(), type, message };
+    return {
+      clientWsErrors: [err, ...s.clientWsErrors].slice(0, 100)
+    };
+  }),
+  clearClientWsErrors: () => set({ clientWsErrors: [] }),
 
   exchangeBalances: [],
   setExchangeBalances: (b) => set({ exchangeBalances: b }),

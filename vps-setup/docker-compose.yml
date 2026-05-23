@@ -91,6 +91,29 @@ services:
       - ./nautilus/strategies:/app/strategies:ro
       - nautilus_data:/app/data
 
+  # ── Nexus full-stack Express & React web service ────────────────────────────
+  web:
+    build:
+      context: ..
+      dockerfile: ./Dockerfile.web
+    container_name: nexus_web
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV:             production
+      PORT:                 3000
+      DATABASE_URL:         postgresql://nexus:${POSTGRES_PASSWORD}@postgres:5432/nexusdb
+      REDIS_URL:            redis://:${REDIS_PASSWORD}@redis:6379
+      BINANCE_API_KEY:       ${BINANCE_API_KEY}
+      BINANCE_SECRET:        ${BINANCE_SECRET}
+      JWT_SECRET:           ${JWT_SECRET:-nexus_trade_jwt_secret_token_12345}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   # ── Nginx Reverse Proxy ───────────────────────────────────────────────────
   nginx:
     image: nginx:alpine
@@ -103,6 +126,7 @@ services:
       - ./nginx/nexus.conf:/etc/nginx/conf.d/default.conf:ro
       - ./nginx/ssl:/etc/nginx/ssl:ro
     depends_on:
+      - web
       - barter
       - nautilus
 

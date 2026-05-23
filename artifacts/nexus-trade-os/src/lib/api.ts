@@ -105,7 +105,9 @@ export const api = {
 
   // Agents (in-memory — VPS entegrasyon gelince burada güncellenir)
   async getAgents() { return req<Agent[]>("/agents").catch(() => []); },
+  async createAgent(data: Partial<Agent>) { return req<Agent>("/agents", { method: "POST", body: JSON.stringify(data) }); },
   async updateAgent(id: string, data: Partial<Agent>) { return req<Agent>(`/agents/${id}`, { method: "PATCH", body: JSON.stringify(data) }).catch(() => ({} as Agent)); },
+  async deleteAgent(id: string) { return req<{ ok: boolean }>(`/agents/${id}`, { method: "DELETE" }); },
   async invokeAgent(id: string, message: string) {
     return req<{ reply: string }>(`/agents/${id}/invoke`, { method: "POST", body: JSON.stringify({ message }) });
   },
@@ -164,5 +166,17 @@ export const api = {
     return req<Record<string, unknown>>("/config", {
       method: "PATCH", body: JSON.stringify(data),
     }).catch(() => data);
+  },
+
+  async getWsHealth() {
+    return req<{
+      uptimeMs: number;
+      clientCount: number;
+      okxConnected: boolean;
+      okxConnectedState: number;
+      okxSubscriptions: { channel: string; instId: string }[];
+      lastUpdate: number;
+      simulatedFeeds: { ex: string; sym: string; channels: string[] }[];
+    }>("/ws-health");
   },
 };

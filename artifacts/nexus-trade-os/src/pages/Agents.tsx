@@ -76,7 +76,35 @@ export default function Agents() {
     if (sel?.id === a.id) setSel(updated);
   };
 
-  const openEdit = (a: Agent) => { setEditDraft({ ...a }); setEditOpen(true); };
+  const openCreate = () => {
+    setEditDraft({
+      name: "Yeni AI Ajanı",
+      provider: "google",
+      model: "gemini-2.5-flash",
+      role: "Spot/Margin piyasa analizi ve işlem önerisi",
+      active: true,
+      exchange_ids: [],
+      agent_type: "llm",
+      market_types: ["spot"]
+    });
+    setEditOpen(true);
+  };
+
+  const openEdit = (a: Agent) => { 
+    setEditDraft({ ...a }); 
+    setEditOpen(true); 
+  };
+
+  const deleteAgent = async (id: string) => {
+    if (!confirm("Ajanı silmek istediğinizden emin misiniz?")) return;
+    try {
+      await api.deleteAgent(id);
+      setList((l) => l.filter((x) => x.id !== id));
+      if (sel?.id === id) setSel(null);
+    } catch (e) {
+      alert("Silme başarısız oldu: " + e);
+    }
+  };
 
   const toggleExchange = (exId: string) => {
     const current = editDraft.exchange_ids ?? [];
@@ -85,11 +113,22 @@ export default function Agents() {
   };
 
   const saveEdit = async () => {
-    if (!editDraft.id) return;
-    const updated = await api.updateAgent(editDraft.id, editDraft);
-    setList((l) => l.map((x) => x.id === updated.id ? updated : x));
-    if (sel?.id === updated.id) setSel(updated);
-    setEditOpen(false);
+    try {
+      if (editDraft.id) {
+        // Edit Mode
+        const updated = await api.updateAgent(editDraft.id, editDraft);
+        setList((l) => l.map((x) => x.id === updated.id ? updated : x));
+        if (sel?.id === updated.id) setSel(updated);
+      } else {
+        // Create Mode
+        const created = await api.createAgent(editDraft);
+        setList((l) => [...l, created]);
+        setSel(created);
+      }
+      setEditOpen(false);
+    } catch (err) {
+      alert("Hata: " + err);
+    }
   };
 
   const quickPrompts = sel?.agent_type === "nautilus" ? QUICK_PROMPTS_NAUTILUS : QUICK_PROMPTS_LLM;
@@ -105,8 +144,16 @@ export default function Agents() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3" style={{ minHeight: 520 }}>
         {/* Agent list */}
         <div className="bg-bg-elev border border-line rounded-2xl overflow-hidden flex flex-col shadow-card">
-          <div className="px-3 py-2.5 text-xs text-text-dim border-b border-line font-medium">
-            Ajanlar ({list.filter((a) => a.active).length}/{list.length} aktif)
+          <div className="px-3 py-2 border-b border-line flex items-center justify-between bg-bg-soft/70">
+            <span className="text-xs text-text-dim font-bold">
+              Ajanlar ({list.filter((a) => a.active).length}/{list.length} aktif)
+            </span>
+            <button 
+              onClick={openCreate}
+              className="px-2 py-1 text-[10px] font-bold rounded-lg bg-accent text-white hover:bg-amber-600 transition"
+            >
+              Yeni Ajan +
+            </button>
           </div>
           <ul className="divide-y divide-line flex-1 overflow-auto">
             {list.map((a) => {
@@ -163,6 +210,12 @@ export default function Agents() {
                       className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] bg-bg-soft text-text-dim hover:bg-line transition"
                     >
                       <Cpu size={9} /> Düzenle
+                    </button>
+                    <button
+                      onClick={() => deleteAgent(a.id)}
+                      className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] bg-red-500/10 text-red-600 hover:bg-red-500/20 transition ml-auto"
+                    >
+                      Sil
                     </button>
                   </div>
                 </li>
@@ -249,7 +302,7 @@ export default function Agents() {
 
               {/* Messages */}
               <div className="flex-1 overflow-auto p-4 space-y-3">
-                {chat.length === 0 && (
+                {chat && chat.length === 0 && (
                   <div className="text-center text-text-dim text-sm py-6">
                     {isNautilus ? "Nautilus'a paper işlem komutu ver" : "Ajana bir soru sor veya hızlı sorgu seç"}
                   </div>
@@ -338,6 +391,35 @@ export default function Agents() {
               <input value={editDraft.role ?? ""}
                 onChange={(e) => setEditDraft({ ...editDraft, role: e.target.value })}
                 className="w-full bg-bg-soft border border-line rounded-xl px-3 py-2 mt-1 text-sm text-text outline-none focus:border-accent" />
+            </div>
+
+            <div>
+              <label className="text-xs text-text-dim">Ajan Türü</label>
+              <select
+                value={editDraft.agent_type ?? "llm"}
+                onChange={(e) => {
+                  const t = e.target.value;
+                  if (t === "nautilus") {
+                    setEditDraft({ 
+                      ...editDraft, 
+                      agent_type: "nautilus", 
+                      provider: "nautilus", 
+                      model: "nautilus-v1" 
+                    });
+                  } else {
+                    setEditDraft({ 
+                      ...editDraft, 
+                      agent_type: "llm", 
+                      provider: "google", 
+                      model: "gemini-2.5-flash" 
+                    });
+                  }
+                }}
+                className="w-full bg-bg-soft border border-line rounded-xl px-3 py-2 mt-1 text-sm text-text outline-none focus:border-accent"
+              >
+                <option value="llm">Yapay Zeka Karar Ajanı (LLM)</option>
+                <option value="nautilus">Nautilus Simülasyon Motoru (Paper)</option>
+              </select>
             </div>
 
             {editDraft.agent_type !== "nautilus" && (

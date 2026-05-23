@@ -29,12 +29,27 @@ function buildInstance(rec: ExchangeRecord): CcxtExchange {
     opts["sandbox"] = true;
   }
 
-  const ExClass = (ccxt as unknown as Record<string, new (o: Record<string, unknown>) => CcxtExchange>)[rec.exchange];
-  if (!ExClass) throw new Error(`CCXT exchange '${rec.exchange}' bulunamadı`);
+  let ccxtId = rec.exchange;
+  if (ccxtId === "binance_futures" || ccxtId === "binanceusdm" || ccxtId.toLowerCase().includes("futures")) {
+    ccxtId = "binance";
+    opts.options = {
+      adjustForTimeDifference: true,
+      defaultType: "future"
+    };
+  } else if (ccxtId === "bybit_futures") {
+    ccxtId = "bybit";
+    opts.options = {
+      adjustForTimeDifference: true,
+      defaultType: "swap"
+    };
+  }
+
+  const ExClass = (ccxt as unknown as Record<string, new (o: Record<string, unknown>) => CcxtExchange>)[ccxtId];
+  if (!ExClass) throw new Error(`CCXT exchange '${ccxtId}' bulunamadı`);
   return new ExClass(opts);
 }
 
-function getInstance(exchangeId: string): CcxtExchange {
+export function getInstance(exchangeId: string): CcxtExchange {
   if (instances.has(exchangeId)) return instances.get(exchangeId)!;
   const rec = vault.rawGet(exchangeId);
   if (!rec) throw new Error(`Exchange ${exchangeId} bulunamadı`);
@@ -107,24 +122,42 @@ export async function placeOrder(params: {
   price?: number;
   isPaper: boolean;
 }) {
+  const rec = vault.rawGet(params.exchangeId);
+  if (!rec) throw new Error("Exchange bulunamadı");
+
+  const ccxtSym = params.symbol.includes("/") ? params.symbol : params.symbol.replace("USDT", "/USDT");
+
   if (params.isPaper) {
-    // Paper sim — anlık ticker fiyatı ile doldur
-    const ticker = await fetchTicker(params.exchangeId, params.symbol).catch(() => ({ px: params.price ?? 0 }));
+    // Simulated paper trade order
+    const randomOid = "paper_" + Math.random().toString(36).slice(2, 11);
+    
+    // Dynamic price tracing via public tickers where possible
+    let fillPrice = params.price ?? 0;
+    if (!fillPrice || params.type === "market") {
+      try {
+        const ticker = await fetchTicker(params.exchangeId, ccxtSym);
+        fillPrice = ticker.px > 0 ? ticker.px : 100;
+      } catch {
+        fillPrice = params.price ?? 100;
+      }
+    }
+
+    const feeCost = Number((params.qty * fillPrice * 0.001).toFixed(4)); // Simulated 0.1% taker fee
+
     return {
-      id:         `paper-${Date.now()}`,
-      status:     "filled",
-      avgFillPx:  (ticker as { px?: number }).px ?? params.price ?? 0,
-      filledQty:  params.qty,
-      fee:        params.qty * ((ticker as { px?: number }).px ?? 0) * 0.001,
-      isPaper:    true,
+      id:        randomOid,
+      status:    "filled",
+      avgFillPx: fillPrice,
+      filledQty: params.qty,
+      fee:       feeCost,
+      isPaper:   true,
+      raw:       randomOid,
     };
   }
 
-  const rec = vault.rawGet(params.exchangeId);
-  if (!rec?.hasApiKey) throw new Error("API key eksik — live emir gönderilemez");
+  if (!rec.hasApiKey) throw new Error("API key eksik — live emir gönderilemez");
 
-  const ex     = getInstance(params.exchangeId);
-  const ccxtSym = params.symbol.includes("/") ? params.symbol : params.symbol.replace("USDT", "/USDT");
+  const ex = getInstance(params.exchangeId);
 
   const order = await ex.createOrder(
     ccxtSym, params.type, params.side, params.qty,
@@ -153,6 +186,9 @@ export async function testConnection(exchangeId: string) {
       try {
         await ex.fetchBalance();
       } catch (e: any) {
+        if (e.name === 'AuthenticationError' || e.message.includes('API-key format invalid')) {
+           throw new Error("API Anahtarı geçersiz veya testnet ile uyumsuz.");
+        }
         throw new Error("Bakiye sorgulama hatası: " + (e.message || String(e)));
       }
     } else {

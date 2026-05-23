@@ -1,0 +1,38 @@
+# Dockerfile.web — Runs Express Backend and Built React frontend inside Docker
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+# Copy root configurations
+COPY package*.json ./
+COPY lib/db/package.json ./lib/db/
+COPY artifacts/api-server/package.json ./artifacts/api-server/
+COPY artifacts/nexus-trade-os/package.json ./artifacts/nexus-trade-os/
+
+# Install dependencies for all workspaces
+RUN npm install --legacy-peer-deps
+
+# Copy full application code and libraries
+COPY . .
+
+# Run global workspace build
+RUN npm run build --legacy-peer-deps
+
+# Production Stage
+FROM node:20-alpine
+WORKDIR /app
+
+# Copy built code and configuration files
+COPY package*.json ./
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/lib/db ./lib/db
+COPY --from=builder /app/artifacts/api-server ./artifacts/api-server
+COPY --from=builder /app/artifacts/nexus-trade-os/dist ./artifacts/nexus-trade-os/dist
+
+# Expose server port
+EXPOSE 3000
+
+ENV PORT=3000
+ENV NODE_ENV=production
+
+# Start Express server (which dynamically serves the static frontend too!)
+CMD ["npm", "run", "start", "-w", "@workspace/api-server"]

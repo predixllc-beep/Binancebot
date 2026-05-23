@@ -1,13 +1,14 @@
 import { Link } from "wouter";
 import {
   Server, BarChart2, Users, FileText, MessageSquare,
-  Shield, Settings, Anchor,
+  Shield, Settings, Anchor, Radio,
 } from "lucide-react";
 import { useStore } from "@/lib/store";
 
 const cards = [
   { href: "/admin/exchanges",  title: "Borsalar",        desc: "Spot/Futures/Perp — CCXT Pro, edit & test",         icon: Server,       color: "bg-blue-100 text-blue-700"   },
   { href: "/admin/strategies", title: "Stratejiler",     desc: "Kod editörü, SL/TP, LLM, borsa atama",             icon: BarChart2,     color: "bg-purple-100 text-purple-700"},
+  { href: "/admin/ws-health",  title: "WebSocket Sağlığı", desc: "Canlı yayın durumu ve borsa abonelik kanalları",     icon: Radio,        color: "bg-emerald-100 text-emerald-700" },
   { href: "/agents",           title: "AI Ajanlar",      desc: "Claude · Gemini · GPT · Nautilus — LangGraph",     icon: Anchor,        color: "bg-teal-100 text-teal-700"   },
   { href: "/risk",             title: "Risk Yöneticisi", desc: "Pozisyon limitleri, Rust engine doğrulama",          icon: Shield,        color: "bg-red-100 text-red-700"     },
   { href: "/admin/telegram",   title: "Telegram",        desc: "Human-in-the-loop onay mekanizması",               icon: MessageSquare, color: "bg-sky-100 text-sky-700"     },

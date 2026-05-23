@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { api } from "@/lib/api";
+import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 
 function getSearchParam(key: string): string {
   if (typeof window === "undefined") return "";
@@ -22,7 +23,35 @@ export default function Trade() {
   const token = useStore((s) => s.token);
   const ticks = useStore((s) => s.ticks);
 
+  const orderbooks = useStore((s) => s.orderbooks);
   const currentPx = ticks[`${ex}:${sym}`]?.px;
+  const ob = orderbooks[`${ex}:${sym}`];
+
+  const depthData = useMemo(() => {
+    if (!ob) return [];
+    
+    let cumBids = 0;
+    // Bids come sorted descending from Best Bid to lower, we accumulate them
+    const mappedBids = [...ob.bids].sort((a,b) => b.price - a.price).map(b => {
+      cumBids += b.size;
+      return { price: b.price, bidSize: cumBids, askSize: null };
+    });
+    
+    let cumAsks = 0;
+    // Asks come sorted ascending from Best Ask to higher, we accumulate them
+    const mappedAsks = [...ob.asks].sort((a,b) => a.price - b.price).map(a => {
+      cumAsks += a.size;
+      return { price: a.price, askSize: cumAsks, bidSize: null };
+    });
+
+    // We want the chart to go from lowest price to highest price
+    // So the bids array should be reversed to go from low (left) to high (right up to best bid)
+    mappedBids.reverse();
+
+    // Now merge them
+    // Add a center point if we want a steep drop, but recharts does ok without it.
+    return [...mappedBids, ...mappedAsks];
+  }, [ob]);
 
   const submit = async () => {
     if (!token) return;
@@ -45,11 +74,13 @@ export default function Trade() {
   const SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "LTCUSDT"];
 
   return (
-    <div className="space-y-3 max-w-md">
-      <h1 className="text-lg font-semibold text-text">Emir Gir</h1>
+    <div className="space-y-4 max-w-4xl">
+      <h1 className="text-lg font-semibold text-text">Emir Gir & Derinlik (Orderbook)</h1>
 
-      <div className="bg-bg-elev border border-line rounded-xl p-3 space-y-3">
-        <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Trade Form */}
+        <div className="bg-bg-elev border border-line rounded-xl p-3 space-y-3">
+          <div className="grid grid-cols-2 gap-2">
           <div className="space-y-1">
             <label className="text-xs text-text-dim">Borsa</label>
             <select
@@ -140,6 +171,61 @@ export default function Trade() {
         >
           {loading ? "İşleniyor..." : `${side === "buy" ? "AL" : "SAT"} — ${qty} ${sym}`}
         </button>
+        </div>
+
+        {/* Depth Chart */}
+        <div className="bg-bg-elev border border-line rounded-xl p-3 flex flex-col h-full min-h-[300px]">
+          <h2 className="text-sm font-semibold text-text mb-3">Derinlik Haritası (L2) - {sym}</h2>
+          
+          <div className="flex-1 w-full relative">
+            {!ob || depthData.length === 0 ? (
+              <div className="absolute inset-0 flex items-center justify-center text-text-dim text-xs">
+                Derinlik verisi bekleniyor...
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={depthData} margin={{ top: 10, right: 0, left: -20, bottom: 0 }}>
+                  <XAxis 
+                    dataKey="price" 
+                    type="number" 
+                    domain={["dataMin", "dataMax"]} 
+                    tickFormatter={(val) => val.toFixed(2)}
+                    stroke="#333" 
+                    tick={{ fill: "#666", fontSize: 10 }}
+                  />
+                  <YAxis 
+                    stroke="#333" 
+                    tick={{ fill: "#666", fontSize: 10 }} 
+                    tickFormatter={(val) => val >= 1000 ? (val/1000).toFixed(1)+"k" : val}
+                  />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: "#1c2127", borderColor: "#2b3139", fontSize: "12px", color: "#e0e0e0" }}
+                    labelFormatter={(val) => `Fiyat: ${Number(val).toFixed(2)}`}
+                    formatter={(val: number, name: string) => [val.toFixed(2), name === "bidSize" ? "Alış Birikimi" : "Satış Birikimi"]}
+                  />
+                  <Area 
+                    type="stepBefore" 
+                    dataKey="bidSize" 
+                    stroke="#00C076" 
+                    fillOpacity={0.2} 
+                    fill="#00C076" 
+                    isAnimationActive={false}
+                    connectNulls={false}
+                  />
+                  <Area 
+                    type="stepAfter" 
+                    dataKey="askSize" 
+                    stroke="#FF3B30" 
+                    fillOpacity={0.2} 
+                    fill="#FF3B30" 
+                    isAnimationActive={false}
+                    connectNulls={false}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
